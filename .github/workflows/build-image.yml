@@ -1,0 +1,58 @@
+name: Build Raspberry Pi OS Image
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-user-static debootstrap kpartx
+
+      - name: Git clone pi-gen
+        run: git clone --branch arm64 https://github.com/RPI-Distro/pi-gen.git
+
+      - name: Configure pi-gen
+        run: |
+          cd pi-gen
+          echo "IMG_NAME='raspios'" > config
+          touch ./stage3/SKIP ./stage4/SKIP ./stage5/SKIP
+          touch ./stage3/SKIP_IMAGES ./stage4/SKIP_IMAGES ./stage5/SKIP_IMAGES
+
+          mkdir -p stage2/04-mpv-install/
+          echo "apt-get update" > stage2/04-mpv-install/00-run.sh
+          echo "apt-get install -y mpv" >> stage2/04-mpv-install/00-run.sh
+
+      - name: Build Raspberry Pi OS Image
+        run: |
+          cd pi-gen
+          sudo ./build-docker.sh
+
+      - name: Find image file
+        id: find_file
+        run: |
+          cd pi-gen/deploy
+          # Find the zip file created by pi-gen
+          # The exact file name can vary, so we use a wildcard
+          IMAGE_FILE=$(find . -name "*.zip" | head -n 1)
+          if [[ -z "$IMAGE_FILE" ]]; then
+            echo "::error::Image file not found."
+            exit 1
+          fi
+          echo "IMAGE_FILE_PATH=${IMAGE_FILE}" >> $GITHUB_OUTPUT
+
+      - name: Upload image as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: raspberrypi-os-image
+          path: pi-gen/deploy/${{ steps.find_file.outputs.IMAGE_FILE_PATH }}
+          retention-days: 7
