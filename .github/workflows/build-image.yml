@@ -37,13 +37,12 @@ jobs:
           cd pi-gen
           sudo ./build-docker.sh
 
-      - name: Find image file
+      - name: Find image file and remove leading dot-slash
         id: find_file
         run: |
           cd pi-gen/deploy
-          # Find the zip file created by pi-gen
-          # The exact file name can vary, so we use a wildcard
-          IMAGE_FILE=$(find . -name "*.zip" | head -n 1)
+          # Find the zip file created by pi-gen and remove the leading './'
+          IMAGE_FILE=$(find . -name "*.zip" -printf "%f\n" | head -n 1)
           if [[ -z "$IMAGE_FILE" ]]; then
             echo "::error::Image file not found."
             exit 1
